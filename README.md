@@ -222,6 +222,7 @@ main();
 
 - 项目维护者: DarrenPig ([GitHub](https://github.com/DarrenPig))
 - 邮箱: 22230635@czu.cn
+- 贡献者: 韩祺冉 ([Email](mailto:1022846960@qq.com))
 - 项目主页: https://github.com/DarrenPig/ABU2026-ROBOCON
 
 ## 致谢
