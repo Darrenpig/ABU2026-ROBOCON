@@ -17,6 +17,9 @@ classdef RobotState < handle
         actuators       % 执行器状态结构体
         communication   % 通信状态结构体
         safety          % 安全状态结构体
+        userData        % 用户数据结构体，用于存储路径等信息
+        registrationTime    % 注册时间
+        lastUpdateTime      % 最后更新时间
     end
     
     properties (Dependent)
@@ -45,15 +48,15 @@ classdef RobotState < handle
             obj.size = [0.4, 0.4, 0.4];        % ABU2026标准尺寸40cm
             obj.status = 'idle';                % 空闲状态
             obj.controlMode = 'auto';           % 默认自动模式
-            obj.timestamp = now;                % 当前时间
+            obj.timestamp = datetime('now');                % 当前时间
             obj.battery = 100;                  % 满电
             
             % 初始化传感器状态
             obj.sensors = struct(...
-                'lidar', struct('status', 'ok', 'lastUpdate', now), ...
-                'camera', struct('status', 'ok', 'lastUpdate', now), ...
-                'imu', struct('status', 'ok', 'lastUpdate', now), ...
-                'encoder', struct('status', 'ok', 'lastUpdate', now));
+                'lidar', struct('status', 'ok', 'lastUpdate', datetime('now')), ...
+                'camera', struct('status', 'ok', 'lastUpdate', datetime('now')), ...
+                'imu', struct('status', 'ok', 'lastUpdate', datetime('now')), ...
+                'encoder', struct('status', 'ok', 'lastUpdate', datetime('now')));
             
             % 初始化执行器状态
             obj.actuators = struct(...
@@ -65,7 +68,7 @@ classdef RobotState < handle
             obj.communication = struct(...
                 'wifi', struct('status', 'connected', 'signalStrength', -50), ...
                 'bluetooth', struct('status', 'disconnected', 'signalStrength', 0), ...
-                'lastHeartbeat', now);
+                'lastHeartbeat', datetime('now'));
             
             % 初始化安全状态
             obj.safety = struct(...
@@ -74,6 +77,16 @@ classdef RobotState < handle
                 'batteryLow', false, ...
                 'sensorFailure', false, ...
                 'communicationLoss', false);
+            
+            % 初始化用户数据
+            obj.userData = struct(...
+                'globalPath', [], ...
+                'localPath', [], ...
+                'target', []);
+            
+            % 初始化时间属性
+            obj.registrationTime = datetime('now');
+            obj.lastUpdateTime = datetime('now');
         end
         
         function updatePosition(obj, newPosition)
@@ -83,7 +96,7 @@ classdef RobotState < handle
             
             if length(newPosition) == 3
                 obj.position = newPosition;
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
             else
                 error('Position must be a 3-element vector [x, y, theta]');
             end
@@ -96,7 +109,7 @@ classdef RobotState < handle
             
             if length(newVelocity) == 3
                 obj.velocity = newVelocity;
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
             else
                 error('Velocity must be a 3-element vector [vx, vy, omega]');
             end
@@ -109,7 +122,7 @@ classdef RobotState < handle
             
             if length(newAcceleration) == 3
                 obj.acceleration = newAcceleration;
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
             else
                 error('Acceleration must be a 3-element vector [ax, ay, alpha]');
             end
@@ -123,7 +136,7 @@ classdef RobotState < handle
             validStatuses = {'idle', 'moving', 'error', 'emergency_stop'};
             if ismember(newStatus, validStatuses)
                 obj.status = newStatus;
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
                 
                 % 更新安全状态
                 if strcmp(newStatus, 'emergency_stop')
@@ -145,7 +158,7 @@ classdef RobotState < handle
             validModes = {'manual', 'auto', 'hybrid'};
             if ismember(newMode, validModes)
                 obj.controlMode = newMode;
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
             else
                 error('Invalid control mode. Must be one of: %s', strjoin(validModes, ', '));
             end
@@ -158,7 +171,7 @@ classdef RobotState < handle
             
             if batteryLevel >= 0 && batteryLevel <= 100
                 obj.battery = batteryLevel;
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
                 
                 % 检查低电量警告
                 if batteryLevel < 20
@@ -180,7 +193,7 @@ classdef RobotState < handle
             
             if isfield(obj.sensors, sensorType)
                 obj.sensors.(sensorType).status = status;
-                obj.sensors.(sensorType).lastUpdate = now;
+                obj.sensors.(sensorType).lastUpdate = datetime('now');
                 
                 if nargin > 3
                     obj.sensors.(sensorType).data = data;
@@ -191,7 +204,7 @@ classdef RobotState < handle
                     obj.safety.sensorFailure = true;
                 end
                 
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
             else
                 error('Unknown sensor type: %s', sensorType);
             end
@@ -215,7 +228,7 @@ classdef RobotState < handle
                     end
                 end
                 
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
             else
                 error('Unknown actuator type: %s', actuatorType);
             end
@@ -235,7 +248,7 @@ classdef RobotState < handle
                     obj.communication.(commType).signalStrength = signalStrength;
                 end
                 
-                obj.communication.lastHeartbeat = now;
+                obj.communication.lastHeartbeat = datetime('now');
                 
                 % 检查通信丢失
                 if strcmp(status, 'disconnected')
@@ -244,7 +257,7 @@ classdef RobotState < handle
                     obj.safety.communicationLoss = false;
                 end
                 
-                obj.timestamp = now;
+                obj.timestamp = datetime('now');
             else
                 error('Unknown communication type: %s', commType);
             end
@@ -256,7 +269,7 @@ classdef RobotState < handle
             %   hasRisk - 是否有碰撞风险 (布尔值)
             
             obj.safety.collisionRisk = hasRisk;
-            obj.timestamp = now;
+            obj.timestamp = datetime('now');
         end
         
         function emergencyStop(obj)
@@ -309,7 +322,7 @@ classdef RobotState < handle
             end
             
             % 检查通信超时
-            timeSinceHeartbeat = (now - obj.communication.lastHeartbeat) * 24 * 3600;
+            timeSinceHeartbeat = seconds(datetime('now') - obj.communication.lastHeartbeat);
             if timeSinceHeartbeat > 5 % 5秒超时
                 healthy = false;
             end

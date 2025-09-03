@@ -3,6 +3,11 @@ classdef TEBPlanner < PathPlannerInterface
     %   基于TEB算法的局部路径规划器，适用于ABU2026比赛
     %   支持时间最优轨迹规划和动态避障
     
+    properties (Constant)
+        AlgorithmName = 'TEB'
+        AlgorithmType = 'Local'
+    end
+    
     properties
         % 机器人参数
         maxLinearVel        % 最大线速度 (m/s)
@@ -74,10 +79,6 @@ classdef TEBPlanner < PathPlannerInterface
             
             parse(p, varargin{:});
             
-            % 设置属性
-            obj.AlgorithmName = 'TEB';
-            obj.AlgorithmType = 'local';
-            
             % 机器人参数
             obj.maxLinearVel = p.Results.maxLinearVel;
             obj.maxAngularVel = p.Results.maxAngularVel;
@@ -115,13 +116,13 @@ classdef TEBPlanner < PathPlannerInterface
             obj.obstacles = [];
         end
         
-        function [path, info] = planPath(obj, startPos, goalPos, environmentMap, robotState)
+        function [path, info] = planPath(obj, start, goal, map, constraints)
             %PLANPATH 规划时间弹性带路径
             % 输入:
-            %   startPos - 起始位置 [x, y, theta]
-            %   goalPos - 目标位置 [x, y, theta] 或全局路径
-            %   environmentMap - 环境地图对象
-            %   robotState - 机器人状态对象
+            %   start - 起始位置 [x, y, theta]
+            %   goal - 目标位置 [x, y, theta] 或全局路径
+            %   map - 环境地图对象
+            %   constraints - 约束条件
             % 输出:
             %   path - 路径点数组 (PathPoint对象)
             %   info - 规划信息结构体

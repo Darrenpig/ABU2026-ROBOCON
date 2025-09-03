@@ -198,6 +198,543 @@ path = planPath(obj, start, goal, map)
 **示例:**
 ```matlab
 planner = AStarPlanner();
+path = planner.planPath([0, 0], [10, 10], environmentMap);
+```
+
+##### setHeuristic
+
+设置启发式函数类型。
+
+```matlab
+setHeuristic(obj, heuristicType)
+```
+
+**参数:**
+- `heuristicType` (string): 启发式函数类型 ('manhattan', 'euclidean', 'diagonal')
+
+**示例:**
+```matlab
+planner.setHeuristic('euclidean');
+```
+
+### RRTStarPlanner 类
+
+RRT*全局路径规划算法实现。
+
+#### 构造函数
+
+```matlab
+obj = RRTStarPlanner()
+```
+
+#### 主要方法
+
+##### planPath
+
+执行RRT*路径规划。
+
+```matlab
+path = planPath(obj, start, goal, map)
+```
+
+**参数:**
+- `start` (double[1,2]): 起始位置坐标
+- `goal` (double[1,2]): 目标位置坐标
+- `map` (EnvironmentMap): 环境地图对象
+
+**返回值:**
+- `path` (double[n,2]): 规划的路径点序列
+
+##### setParameters
+
+设置RRT*算法参数。
+
+```matlab
+setParameters(obj, maxIterations, stepSize, goalRadius)
+```
+
+**参数:**
+- `maxIterations` (int): 最大迭代次数
+- `stepSize` (double): 步长
+- `goalRadius` (double): 目标区域半径
+
+### DWAPlanner 类
+
+Dynamic Window Approach局部路径规划算法。
+
+#### 构造函数
+
+```matlab
+obj = DWAPlanner()
+```
+
+#### 主要方法
+
+##### planPath
+
+执行DWA局部路径规划。
+
+```matlab
+[velocity, path] = planPath(obj, currentState, goal, obstacles)
+```
+
+**参数:**
+- `currentState` (RobotState): 当前机器人状态
+- `goal` (double[1,2]): 局部目标点
+- `obstacles` (double[n,2]): 障碍物位置列表
+
+**返回值:**
+- `velocity` (double[1,2]): 最优速度指令 [v, w]
+- `path` (double[n,2]): 预测轨迹
+
+## 多机器人协调
+
+### MultiRobotCoordinator 类
+
+多机器人协调控制核心类。
+
+#### 构造函数
+
+```matlab
+obj = MultiRobotCoordinator()
+```
+
+#### 主要方法
+
+##### addRobot
+
+添加机器人到协调系统。
+
+```matlab
+addRobot(obj, robotId, initialState)
+```
+
+**参数:**
+- `robotId` (string): 机器人唯一标识符
+- `initialState` (RobotState): 机器人初始状态
+
+##### assignTask
+
+为机器人分配任务。
+
+```matlab
+assignTask(obj, robotId, task)
+```
+
+**参数:**
+- `robotId` (string): 机器人ID
+- `task` (struct): 任务结构体，包含目标位置和任务类型
+
+##### detectConflicts
+
+检测机器人间的冲突。
+
+```matlab
+conflicts = detectConflicts(obj)
+```
+
+**返回值:**
+- `conflicts` (cell): 冲突列表，每个元素包含冲突的机器人ID对
+
+##### resolveConflicts
+
+解决机器人间的冲突。
+
+```matlab
+resolveConflicts(obj, conflicts)
+```
+
+**参数:**
+- `conflicts` (cell): 需要解决的冲突列表
+
+## 环境感知处理
+
+### SensorDataProcessor 类
+
+传感器数据处理类。
+
+#### 构造函数
+
+```matlab
+obj = SensorDataProcessor()
+```
+
+#### 主要方法
+
+##### processLidarData
+
+处理激光雷达数据。
+
+```matlab
+obstacles = processLidarData(obj, lidarData, robotPose)
+```
+
+**参数:**
+- `lidarData` (double[n,2]): 激光雷达扫描数据
+- `robotPose` (double[1,3]): 机器人位姿 [x, y, theta]
+
+**返回值:**
+- `obstacles` (double[n,2]): 检测到的障碍物位置
+
+##### updateEnvironmentMap
+
+更新环境地图。
+
+```matlab
+updateEnvironmentMap(obj, sensorData, map)
+```
+
+**参数:**
+- `sensorData` (struct): 传感器数据结构
+- `map` (EnvironmentMap): 待更新的环境地图
+
+## GUI界面组件
+
+### MainControlGUI 类
+
+主控制界面类。
+
+#### 构造函数
+
+```matlab
+obj = MainControlGUI()
+```
+
+#### 主要方法
+
+##### initialize
+
+初始化GUI界面。
+
+```matlab
+initialize(obj)
+```
+
+##### updateRobotDisplay
+
+更新机器人显示。
+
+```matlab
+updateRobotDisplay(obj, robotStates)
+```
+
+**参数:**
+- `robotStates` (cell): 机器人状态列表
+
+##### updateMapDisplay
+
+更新地图显示。
+
+```matlab
+updateMapDisplay(obj, map)
+```
+
+**参数:**
+- `map` (EnvironmentMap): 环境地图对象
+
+### RemoteControlInterface 类
+
+遥控操作界面类。
+
+#### 构造函数
+
+```matlab
+obj = RemoteControlInterface(robotId)
+```
+
+**参数:**
+- `robotId` (string): 控制的机器人ID
+
+#### 主要方法
+
+##### sendVelocityCommand
+
+发送速度控制指令。
+
+```matlab
+sendVelocityCommand(obj, linearVel, angularVel)
+```
+
+**参数:**
+- `linearVel` (double): 线速度 (m/s)
+- `angularVel` (double): 角速度 (rad/s)
+
+##### emergencyStop
+
+紧急停止机器人。
+
+```matlab
+emergencyStop(obj)
+```
+
+## 工具函数
+
+### GeometryUtils 类
+
+几何计算工具类。
+
+#### 静态方法
+
+##### calculateDistance
+
+计算两点间距离。
+
+```matlab
+distance = GeometryUtils.calculateDistance(point1, point2)
+```
+
+**参数:**
+- `point1` (double[1,2]): 第一个点坐标
+- `point2` (double[1,2]): 第二个点坐标
+
+**返回值:**
+- `distance` (double): 欧几里得距离
+
+##### calculateAngle
+
+计算两点间角度。
+
+```matlab
+angle = GeometryUtils.calculateAngle(point1, point2)
+```
+
+**参数:**
+- `point1` (double[1,2]): 起始点坐标
+- `point2` (double[1,2]): 目标点坐标
+
+**返回值:**
+- `angle` (double): 角度值 (弧度)
+
+##### isPointInPolygon
+
+判断点是否在多边形内。
+
+```matlab
+inside = GeometryUtils.isPointInPolygon(point, polygon)
+```
+
+**参数:**
+- `point` (double[1,2]): 测试点坐标
+- `polygon` (double[n,2]): 多边形顶点坐标
+
+**返回值:**
+- `inside` (logical): true表示在多边形内
+
+##### transformCoordinates
+
+坐标系转换工具。
+
+```matlab
+transformed_points = GeometryUtils.transformCoordinates(points, transform_matrix)
+```
+
+**参数:**
+- `points` (double[n,2]): 原始坐标点矩阵
+- `transform_matrix` (double[3,3]): 3×3变换矩阵
+
+**返回值:**
+- `transformed_points` (double[n,2]): 变换后的坐标点
+
+**示例:**
+```matlab
+points = [1, 0; 0, 1];
+% 旋转90度的变换矩阵
+T = [0, -1, 0; 1, 0, 0; 0, 0, 1];
+transformed = GeometryUtils.transformCoordinates(points, T);
+```
+
+##### calculatePolygonArea
+
+计算多边形面积。
+
+```matlab
+area = GeometryUtils.calculatePolygonArea(polygon)
+```
+
+**参数:**
+- `polygon` (double[n,2]): 多边形顶点坐标矩阵
+
+**返回值:**
+- `area` (double): 多边形面积
+
+**示例:**
+```matlab
+% 计算正方形面积
+square = [0, 0; 1, 0; 1, 1; 0, 1];
+area = GeometryUtils.calculatePolygonArea(square);
+% area = 1.0
+```
+
+### PathUtils 类
+
+路径处理工具类。
+
+#### 静态方法
+
+##### smoothPath
+
+平滑路径。
+
+```matlab
+smoothedPath = PathUtils.smoothPath(path, smoothingFactor)
+```
+
+**参数:**
+- `path` (double[n,2]): 原始路径
+- `smoothingFactor` (double): 平滑因子 (0-1)
+
+**返回值:**
+- `smoothedPath` (double[n,2]): 平滑后的路径
+
+##### calculatePathLength
+
+计算路径长度。
+
+```matlab
+length = PathUtils.calculatePathLength(path)
+```
+
+**参数:**
+- `path` (double[n,2]): 路径点序列
+
+**返回值:**
+- `length` (double): 路径总长度
+
+##### interpolatePath
+
+路径插值。
+
+```matlab
+interpolatedPath = PathUtils.interpolatePath(path, resolution)
+```
+
+**参数:**
+- `path` (double[n,2]): 原始路径
+- `resolution` (double): 插值分辨率
+
+**返回值:**
+- `interpolatedPath` (double[m,2]): 插值后的路径
+
+##### validatePath
+
+验证路径的有效性。
+
+```matlab
+[is_valid, issues] = PathUtils.validatePath(path, map, robot_radius)
+```
+
+**参数:**
+- `path` (double[n,2]): 路径点矩阵
+- `map` (EnvironmentMap): 环境地图对象
+- `robot_radius` (double): 机器人半径
+
+**返回值:**
+- `is_valid` (logical): 路径是否有效
+- `issues` (cell): 问题描述字符串数组
+
+**示例:**
+```matlab
+[valid, issues] = PathUtils.validatePath(path, map, 0.15);
+if ~valid
+    fprintf('路径验证失败:\n');
+    for i = 1:length(issues)
+        fprintf('  - %s\n', issues{i});
+    end
+end
+```
+
+##### optimizePath
+
+优化路径，减少不必要的转弯和长度。
+
+```matlab
+optimized_path = PathUtils.optimizePath(path, map, robot_radius)
+```
+
+**参数:**
+- `path` (double[n,2]): 原始路径点矩阵
+- `map` (EnvironmentMap): 环境地图对象
+- `robot_radius` (double): 机器人半径
+
+**返回值:**
+- `optimized_path` (double[n,2]): 优化后的路径
+
+**示例:**
+```matlab
+optimized = PathUtils.optimizePath(original_path, map, 0.15);
+fprintf('原始路径长度: %.2f米\n', PathUtils.calculatePathLength(original_path));
+fprintf('优化后长度: %.2f米\n', PathUtils.calculatePathLength(optimized));
+```
+
+## 使用示例
+
+### 基础路径规划示例
+
+```matlab
+% 创建环境地图
+map = EnvironmentMap(20, 20, 0.1);
+map.addObstacle([5, 5], [7, 7]);
+map.addCircularObstacle([12, 8], 2);
+
+% 创建A*规划器
+planner = AStarPlanner();
+planner.setHeuristic('euclidean');
+
+% 执行路径规划
+start = [1, 1];
+goal = [18, 18];
+path = planner.planPath(start, goal, map);
+
+% 可视化结果
+map.visualize();
+hold on;
+plot(path(:,1), path(:,2), 'r-', 'LineWidth', 2);
+plot(start(1), start(2), 'go', 'MarkerSize', 10);
+plot(goal(1), goal(2), 'ro', 'MarkerSize', 10);
+legend('地图', '路径', '起点', '终点');
+```
+
+### 多机器人协调示例
+
+```matlab
+% 创建多机器人协调器
+coordinator = MultiRobotCoordinator();
+
+% 添加机器人
+robot1 = RobotState([0, 0], 0, [0, 0]);
+robot2 = RobotState([5, 5], pi/2, [0, 0]);
+coordinator.addRobot('robot1', robot1);
+coordinator.addRobot('robot2', robot2);
+
+% 分配任务
+task1 = struct('target', [10, 10], 'type', 'navigation');
+task2 = struct('target', [15, 5], 'type', 'navigation');
+coordinator.assignTask('robot1', task1);
+coordinator.assignTask('robot2', task2);
+
+% 检测和解决冲突
+conflicts = coordinator.detectConflicts();
+if ~isempty(conflicts)
+    coordinator.resolveConflicts(conflicts);
+end
+```
+
+### GUI界面使用示例
+
+```matlab
+% 启动主控制界面
+mainGUI = MainControlGUI();
+mainGUI.initialize();
+
+% 启动遥控界面
+remoteGUI = RemoteControlInterface('robot1');
+remoteGUI.initialize();
+
+% 发送控制指令
+remoteGUI.sendVelocityCommand(1.0, 0.5);  % 前进并左转
+pause(2);
+remoteGUI.sendVelocityCommand(0, 0);     % 停止
+```
 path = planner.planPath([1, 1], [19, 19], map);
 ```
 

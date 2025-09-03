@@ -127,7 +127,7 @@ classdef SensorDataProcessor < handle
             % 启动数据处理
             try
                 obj.processorState.isRunning = true;
-                obj.processorState.lastUpdateTime = now;
+                obj.processorState.lastUpdateTime = datetime('now');
                 obj.processorState.errorState = false;
                 
                 obj.logMessage('INFO', 'Sensor data processing started');
@@ -211,8 +211,8 @@ classdef SensorDataProcessor < handle
                     'features', features, ...
                     'objects', detectedObjects, ...
                     'depthMap', depthMap, ...
-                    'timestamp', now, ...
-                    'quality', obj.assessImageQuality(preprocessedImage)
+                    'timestamp', datetime('now'), ...
+                    'quality', obj.assessImageQuality(preprocessedImage)...
                 );
                 
                 % 添加到缓存
@@ -255,8 +255,8 @@ classdef SensorDataProcessor < handle
                     'magneticField', calibratedData.mag, ...
                     'orientation', orientation, ...
                     'motionState', motionState, ...
-                    'timestamp', now, ...
-                    'quality', obj.assessIMUQuality(calibratedData)
+                    'timestamp', datetime('now'), ...
+                    'quality', obj.assessIMUQuality(calibratedData)...
                 );
                 
                 % 添加到缓存
@@ -354,7 +354,7 @@ classdef SensorDataProcessor < handle
                 end
                 
                 obj.calibrationParams.calibrated = true;
-                obj.calibrationParams.calibrationTime = now;
+                obj.calibrationParams.calibrationTime = datetime('now');
                 
                 obj.logMessage('INFO', 'Sensor calibration completed successfully');
                 success = true;
@@ -427,14 +427,123 @@ classdef SensorDataProcessor < handle
             end
         end
         
+        function processedData = processLaserData(obj, laserData)
+        % 处理激光雷达数据
+        % 输入：laserData - 激光雷达数据结构体
+        %       包含字段：ranges, angles, timestamp
+        % 输出：processedData - 处理后的数据结构
+            
+            startTime = tic;
+            
+            try
+                % 验证输入数据
+                if ~isstruct(laserData) || ~isfield(laserData, 'ranges') || ~isfield(laserData, 'angles')
+                    error('Invalid laser data format');
+                end
+                
+                % 数据预处理
+                ranges = laserData.ranges;
+                angles = laserData.angles;
+                
+                % 移除无效数据点
+                validIndices = ~isnan(ranges) & ~isinf(ranges) & ranges > 0;
+                ranges = ranges(validIndices);
+                angles = angles(validIndices);
+                
+                % 应用噪声滤波
+                if obj.sensorConfig.lidarEnabled
+                    filteredData = struct('ranges', ranges, 'angles', angles);
+                    filteredData = obj.applyNoiseFilter(filteredData, 'lidar');
+                    ranges = filteredData.ranges;
+                    angles = filteredData.angles;
+                end
+                
+                % 移除离群点
+                outlierData = struct('ranges', ranges, 'angles', angles);
+                cleanedData = obj.removeOutliers(outlierData, obj.lidarParams.outlierThreshold);
+                ranges = cleanedData.ranges;
+                angles = cleanedData.angles;
+                
+                % 应用校准参数
+                if obj.calibrationParams.calibrated
+                    calibrationData = struct('ranges', ranges, 'angles', angles);
+                    calibratedData = obj.applyCalibration(calibrationData, 'lidar');
+                    ranges = calibratedData.ranges;
+                    angles = calibratedData.angles;
+                end
+                
+                % 格式化处理后的数据
+                processedData = obj.formatLaserData(ranges, angles, laserData.timestamp);
+                
+                % 存储到缓冲区
+                obj.storeLaserData(processedData);
+                
+                % 更新性能指标
+                processingTime = toc(startTime) * 1000; % ms
+                obj.updatePerformanceMetrics('laser', processingTime);
+                
+                obj.logMessage('DEBUG', ['Laser data processed in ' num2str(processingTime) 'ms']);
+                
+            catch ME
+                obj.logMessage('ERROR', ['Laser data processing failed: ' ME.message]);
+                processedData = [];
+                obj.performanceMetrics.errorCount = obj.performanceMetrics.errorCount + 1;
+            end
+        end
+        
         function reset(obj)
-            % 重置处理器
+        % 重置处理器状态 重置处理器
             obj.clearBuffers();
             obj.resetPerformanceMetrics();
             obj.processorState.errorState = false;
-            obj.processorState.lastUpdateTime = now;
+            obj.processorState.lastUpdateTime = datetime('now');
             
             obj.logMessage('INFO', 'SensorDataProcessor reset completed');
+        end
+        
+        function formattedData = formatLaserData(obj, ranges, angles, timestamp)
+        % 格式化激光雷达数据
+        % 输入：ranges - 距离数据数组
+        %       angles - 角度数据数组
+        %       timestamp - 时间戳
+        % 输出：formattedData - 格式化后的数据结构
+            
+            formattedData = struct();
+            formattedData.ranges = ranges(:);  % 确保为列向量
+            formattedData.angles = angles(:);  % 确保为列向量
+            formattedData.timestamp = timestamp;
+            formattedData.frame_id = 'laser_frame';
+            formattedData.range_min = min(ranges);
+            formattedData.range_max = max(ranges);
+            formattedData.angle_min = min(angles);
+            formattedData.angle_max = max(angles);
+            formattedData.data_points = length(ranges);
+            
+            % 转换为笛卡尔坐标
+            [x, y] = pol2cart(angles, ranges);
+            formattedData.cartesian_x = x;
+            formattedData.cartesian_y = y;
+        end
+        
+        function storeLaserData(obj, processedData)
+        % 存储激光雷达数据到缓冲区
+        % 输入：processedData - 处理后的激光雷达数据
+            
+            % 检查缓冲区是否已初始化
+            if ~isfield(obj.dataBuffer, 'laserData')
+                obj.dataBuffer.laserData = {};
+            end
+            
+            % 添加数据到缓冲区
+            obj.dataBuffer.laserData{end+1} = processedData;
+            
+            % 维护缓冲区大小
+            if length(obj.dataBuffer.laserData) > obj.dataBuffer.maxBufferSize
+                obj.dataBuffer.laserData(1) = [];  % 移除最旧的数据
+            end
+            
+            % 更新最后处理时间
+            obj.processorState.lastUpdateTime = datetime('now');
         end
     end
     
@@ -538,9 +647,9 @@ classdef SensorDataProcessor < handle
                 'ranges', data.ranges, ...
                 'angles', data.angles, ...
                 'intensities', [], ...
-                'timestamp', now, ...
+                'timestamp', datetime('now'), ...
                 'frameId', 'lidar_frame', ...
-                'quality', obj.assessLidarQuality(data)
+                'quality', obj.assessLidarQuality(data)...
             );
             
             % 转换为笛卡尔坐标
@@ -611,7 +720,7 @@ classdef SensorDataProcessor < handle
                             'boundingBox', redObjects(i).BoundingBox, ...
                             'centroid', redObjects(i).Centroid, ...
                             'area', redObjects(i).Area, ...
-                            'confidence', 0.8
+                            'confidence', 0.8...
                         );
                     end
                 end
@@ -711,7 +820,7 @@ classdef SensorDataProcessor < handle
                 'state', state, ...
                 'accelMagnitude', accelMagnitude, ...
                 'gyroMagnitude', gyroMagnitude, ...
-                'confidence', 0.8
+                'confidence', 0.8...
             );
         end
         
@@ -764,7 +873,7 @@ classdef SensorDataProcessor < handle
             synchronizedData = struct();
             
             % 获取最新的时间戳作为参考
-            referenceTime = now;
+            referenceTime = datetime('now');
             timeWindow = obj.fusionParams.temporalWindow;
             
             % 同步激光雷达数据
@@ -797,7 +906,7 @@ classdef SensorDataProcessor < handle
             fusedData.position = [0, 0];
             fusedData.velocity = [0, 0];
             fusedData.orientation = 0;
-            fusedData.timestamp = now;
+            fusedData.timestamp = datetime('now');
         end
         
         function fusedData = weightedFusion(obj, synchronizedData)
@@ -840,7 +949,7 @@ classdef SensorDataProcessor < handle
             end
             
             fusedData.position = fusedPosition;
-            fusedData.timestamp = now;
+            fusedData.timestamp = datetime('now');
         end
         
         function fusedData = bayesianFusion(obj, synchronizedData)
@@ -851,7 +960,7 @@ classdef SensorDataProcessor < handle
             % 简化实现
             fusedData.position = [0, 0];
             fusedData.uncertainty = eye(2);
-            fusedData.timestamp = now;
+            fusedData.timestamp = datetime('now');
         end
         
         function fusedData = simpleFusion(obj, synchronizedData)
@@ -875,7 +984,7 @@ classdef SensorDataProcessor < handle
                 fusedData.position = [0, 0];
             end
             
-            fusedData.timestamp = now;
+            fusedData.timestamp = datetime('now');
         end
         
         function confidence = assessFusionConfidence(obj, fusedData, synchronizedData)
@@ -976,7 +1085,7 @@ classdef SensorDataProcessor < handle
                 'imuBufferSize', length(obj.dataBuffer.imuData), ...
                 'ultrasonicBufferSize', length(obj.dataBuffer.ultrasonicData), ...
                 'encoderBufferSize', length(obj.dataBuffer.encoderData), ...
-                'maxBufferSize', obj.dataBuffer.maxBufferSize
+                'maxBufferSize', obj.dataBuffer.maxBufferSize...
             );
         end
         
@@ -995,7 +1104,7 @@ classdef SensorDataProcessor < handle
                 alpha * processingTime + (1 - alpha) * obj.performanceMetrics.averageLatency;
             
             % 计算处理速率
-            currentTime = now;
+            currentTime = datetime('now');
             if obj.processorState.lastUpdateTime > 0
                 deltaTime = (currentTime - obj.processorState.lastUpdateTime) * 24 * 3600; % 秒
                 if deltaTime > 0
@@ -1071,7 +1180,7 @@ classdef SensorDataProcessor < handle
         
         function logMessage(obj, level, message)
             % 记录日志消息
-            timestamp = datestr(now, 'yyyy-mm-dd HH:MM:SS.FFF');
+            timestamp = char(datetime('now'), 'yyyy-MM-dd HH:mm:ss.SSS');
             logEntry = ['[' timestamp '] [' level '] SensorDataProcessor: ' message];
             
             % 输出到命令窗口

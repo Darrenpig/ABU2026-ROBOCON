@@ -373,6 +373,20 @@ classdef TaskManager < handle
             obj.statistics = struct('totalTasks', 0, 'completedTasks', 0, ...
                                   'failedTasks', 0, 'averageExecutionTime', 0);
         end
+        
+        function updateTaskAllocation(obj)
+            % 更新任务分配
+            % 检查是否有待分配的任务
+            if isempty(obj.taskQueue)
+                return;
+            end
+            
+            % 获取可用的机器人（这里简化处理，实际应该从外部传入）
+            % 暂时不执行具体的任务分配逻辑，避免依赖外部对象
+            
+            % 更新性能指标
+            obj.updatePerformanceMetrics();
+        end
     end
     
     methods (Access = private)

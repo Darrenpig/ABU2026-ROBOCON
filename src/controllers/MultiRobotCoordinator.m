@@ -430,6 +430,99 @@ classdef MultiRobotCoordinator < MultiRobotInterface
             stats.activeTasks = obj.currentTasks.Count;
         end
         
+        function updateCoordination(obj, deltaTime)
+            % 更新协调控制
+            % deltaTime: 时间步长
+            
+            if obj.emergencyStop
+                return;
+            end
+            
+            % 更新机器人状态
+            robotIds = keys(obj.robots);
+            if isempty(robotIds)
+                return;
+            end
+            
+            % 检查碰撞风险
+            obj.checkCollisionRisk();
+            
+            % 协调运动
+            obj.coordinateMotion(robotIds);
+            
+            % 更新通信状态
+            obj.updateCommunicationStatus();
+            
+            % 更新统计信息
+            obj.updateCoordinationStatus({});
+        end
+        
+
+        
+        function updateCommunicationStatus(obj)
+            % 更新通信状态
+            robotIds = keys(obj.robots);
+            for i = 1:length(robotIds)
+                robotId = robotIds{i};
+                % 模拟通信状态检查
+                if rand() > 0.95  % 5%的通信失败率
+                    obj.communicationStatus(robotId) = false;
+                    obj.statistics.communicationErrors = obj.statistics.communicationErrors + 1;
+                else
+                    obj.communicationStatus(robotId) = true;
+                end
+            end
+        end
+        
+        function centralizedCoordination(obj, robotIds)
+            % 集中式协调
+            % 简化实现：按优先级分配任务
+            for i = 1:length(robotIds)
+                robotId = robotIds{i};
+                if obj.communicationStatus.isKey(robotId) && obj.communicationStatus(robotId)
+                    % 机器人通信正常，可以接收协调指令
+                    continue;
+                end
+            end
+        end
+        
+        function distributedCoordination(obj, robotIds)
+            % 分布式协调
+            % 简化实现：机器人自主协调
+            for i = 1:length(robotIds)
+                robotId = robotIds{i};
+                if obj.communicationStatus.isKey(robotId) && obj.communicationStatus(robotId)
+                    % 机器人间直接通信协调
+                    continue;
+                end
+            end
+        end
+        
+        function hybridCoordination(obj, robotIds)
+            % 混合式协调
+            % 结合集中式和分布式的优点
+            obj.centralizedCoordination(robotIds);
+            obj.distributedCoordination(robotIds);
+        end
+        
+        function resolveConflicts(obj)
+            % 解决冲突
+            if obj.emergencyStop
+                return;
+            end
+            
+            % 检查并解决碰撞风险
+            risks = obj.checkCollisionRisk();
+            if ~isempty(risks)
+                robotIds = keys(obj.robots);
+                robotStates = {};
+                for i = 1:length(robotIds)
+                    robotStates{end+1} = obj.robots(robotIds{i});
+                end
+                obj.resolveCollisionRisk(robotStates);
+            end
+        end
+        
         function reset(obj)
             % 重置协调器
             obj.robots = containers.Map('KeyType', 'char', 'ValueType', 'any');

@@ -3,6 +3,11 @@ classdef VFHPlanner < PathPlannerInterface
     %   基于VFH算法的局部路径规划器，适用于ABU2026比赛
     %   支持实时避障和方向选择
     
+    properties (Constant)
+        AlgorithmName = 'VFH'
+        AlgorithmType = 'Local'
+    end
+    
     properties
         % 机器人参数
         maxLinearVel        % 最大线速度 (m/s)
@@ -68,10 +73,6 @@ classdef VFHPlanner < PathPlannerInterface
             
             parse(p, varargin{:});
             
-            % 设置属性
-            obj.AlgorithmName = 'VFH';
-            obj.AlgorithmType = 'local';
-            
             % 机器人参数
             obj.maxLinearVel = p.Results.maxLinearVel;
             obj.maxAngularVel = p.Results.maxAngularVel;
@@ -107,12 +108,12 @@ classdef VFHPlanner < PathPlannerInterface
             obj.candidateDirections = [];
         end
         
-        function [path, info] = planPath(obj, startPos, goalPos, environmentMap, robotState)
+        function [path, info] = planPath(obj, start, goal, map, constraints)
             %PLANPATH 规划VFH路径
             % 输入:
-            %   startPos - 起始位置 [x, y, theta]
-            %   goalPos - 目标位置 [x, y, theta] 或全局路径
-            %   environmentMap - 环境地图对象
+            %   start - 起始位置 [x, y, theta]
+            %   goal - 目标位置 [x, y, theta] 或全局路径
+            %   map - 环境地图对象
             %   robotState - 机器人状态对象
             % 输出:
             %   path - 路径点数组 (PathPoint对象)

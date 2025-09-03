@@ -3,6 +3,11 @@ classdef AStarPlanner < PathPlannerInterface
     %   基于A*算法的全局路径规划器，适用于ABU2026比赛
     %   支持5cm精度要求和秒级实时性
     
+    properties (Constant)
+        AlgorithmName = 'A*'        % 算法名称
+        AlgorithmType = 'global'    % 算法类型
+    end
+    
     properties
         heuristicWeight     % 启发式权重
         maxIterations       % 最大迭代次数
@@ -51,8 +56,6 @@ classdef AStarPlanner < PathPlannerInterface
             parse(p, varargin{:});
             
             % 设置属性
-            obj.AlgorithmName = 'A*';
-            obj.AlgorithmType = 'global';
             obj.heuristicWeight = p.Results.heuristicWeight;
             obj.maxIterations = p.Results.maxIterations;
             obj.goalTolerance = p.Results.goalTolerance;
@@ -69,16 +72,15 @@ classdef AStarPlanner < PathPlannerInterface
             obj.currentIteration = 0;
         end
         
-        function [path, info] = planPath(obj, startPos, goalPos, environmentMap, robotState)
+        function path = planPath(obj, start, goal, map, constraints)
             %PLANPATH 规划路径
             % 输入:
-            %   startPos - 起始位置 [x, y] 或 [x, y, theta]
-            %   goalPos - 目标位置 [x, y] 或 [x, y, theta]
-            %   environmentMap - 环境地图对象
-            %   robotState - 机器人状态对象 (可选)
+            %   start - 起始位置 [x, y, theta]
+            %   goal - 目标位置 [x, y, theta]
+            %   map - 环境地图对象
+            %   constraints - 约束条件结构体
             % 输出:
-            %   path - 路径点数组 (PathPoint对象)
-            %   info - 规划信息结构体
+            %   path - Path对象，包含路径点和相关信息
             
             % 记录开始时间
             startTime = tic;
@@ -87,19 +89,17 @@ classdef AStarPlanner < PathPlannerInterface
             obj.resetPlanner();
             
             % 转换为2D位置
-            start2D = startPos(1:2);
-            goal2D = goalPos(1:2);
+            start2D = start(1:2);
+            goal2D = goal(1:2);
             
             % 检查起点和终点是否有效
-            if ~environmentMap.isFree(start2D)
+            if ~map.isFree(start2D)
                 path = [];
-                info = obj.createFailureInfo('Start position is occupied', toc(startTime));
                 return;
             end
             
-            if ~environmentMap.isFree(goal2D)
+            if ~map.isFree(goal2D)
                 path = [];
-                info = obj.createFailureInfo('Goal position is occupied', toc(startTime));
                 return;
             end
             
@@ -127,15 +127,15 @@ classdef AStarPlanner < PathPlannerInterface
                     pathNodes = obj.reconstructPath(currentNode, startNode);
                     
                     % 转换为PathPoint对象
-                    path = obj.nodesToPathPoints(pathNodes, startPos, goalPos);
+                    pathPoints = obj.nodesToPathPoints(pathNodes, start, goal);
                     
                     % 路径后处理
-                    if obj.smoothPath && length(path) > 2
-                        path = obj.smoothPathPoints(path, environmentMap);
+                    if obj.smoothPath && length(pathPoints) > 2
+                        pathPoints = obj.smoothPathPoints(pathPoints, map);
                     end
                     
-                    % 创建成功信息
-                    info = obj.createSuccessInfo(path, toc(startTime));
+                    % 创建Path对象
+                    path = Path(pathPoints);
                     return;
                 end
                 
@@ -144,7 +144,7 @@ classdef AStarPlanner < PathPlannerInterface
                 obj.closedSet(currentKey) = currentNode;
                 
                 % 扩展邻居节点
-                neighbors = obj.getNeighbors(currentNode, environmentMap);
+                neighbors = obj.getNeighbors(currentNode, map);
                 
                 for i = 1:length(neighbors)
                     neighbor = neighbors(i);
@@ -189,14 +189,13 @@ classdef AStarPlanner < PathPlannerInterface
             end
         end
         
-        function isValid = validatePath(obj, path, environmentMap, robotState)
+        function isValid = validatePath(obj, path, map)
             %VALIDATEPATH 验证路径有效性
             % 输入:
-            %   path - 路径点数组
-            %   environmentMap - 环境地图
-            %   robotState - 机器人状态 (可选)
+            %   path - 待验证的路径对象
+            %   map - 环境地图对象
             % 输出:
-            %   isValid - 路径是否有效
+            %   isValid - 布尔值，路径是否有效
             
             if isempty(path)
                 isValid = false;
@@ -210,7 +209,7 @@ classdef AStarPlanner < PathPlannerInterface
                 point = path(i);
                 
                 % 检查位置是否自由
-                if ~environmentMap.isFree(point.position(1:2))
+                if ~map.isFree(point.position(1:2))
                     isValid = false;
                     obj.logMessage(sprintf('Path point %d is occupied', i), 'warning');
                     return;
@@ -238,7 +237,7 @@ classdef AStarPlanner < PathPlannerInterface
                 end
                 
                 % 检查线段是否与障碍物碰撞
-                if ~obj.isLineSegmentFree(prevPoint.position(1:2), currPoint.position(1:2), environmentMap)
+                if ~obj.isLineSegmentFree(prevPoint.position(1:2), currPoint.position(1:2), map)
                     isValid = false;
                     obj.logMessage(sprintf('Path segment %d-%d collides with obstacles', i-1, i), 'warning');
                     return;
@@ -246,14 +245,13 @@ classdef AStarPlanner < PathPlannerInterface
             end
         end
         
-        function cost = calculateCost(obj, path, environmentMap, robotState)
+        function cost = calculateCost(obj, path, criteria)
             %CALCULATECOST 计算路径代价
             % 输入:
-            %   path - 路径点数组
-            %   environmentMap - 环境地图
-            %   robotState - 机器人状态 (可选)
+            %   path - 路径对象
+            %   criteria - 代价评估准则
             % 输出:
-            %   cost - 路径总代价
+            %   cost - 路径总代价值
             
             if isempty(path)
                 cost = inf;
@@ -289,14 +287,18 @@ classdef AStarPlanner < PathPlannerInterface
                 end
             end
             
-            % 计算接近障碍物的代价
-            for i = 1:length(path)
-                point = path(i);
-                occupancy = environmentMap.getOccupancy(point.position(1:2));
-                uncertainty = environmentMap.getUncertainty(point.position(1:2));
-                
-                % 添加风险代价
-                cost = cost + occupancy * 0.5 + uncertainty * 0.2;
+            % 根据评估准则添加额外代价
+            if isfield(criteria, 'riskWeight') && criteria.riskWeight > 0
+                % 如果有风险权重，需要地图信息
+                if isfield(criteria, 'map')
+                    for i = 1:length(path)
+                        point = path(i);
+                        if ismethod(criteria.map, 'getOccupancy')
+                            occupancy = criteria.map.getOccupancy(point.position(1:2));
+                            cost = cost + occupancy * criteria.riskWeight;
+                        end
+                    end
+                end
             end
         end
         
@@ -373,7 +375,7 @@ classdef AStarPlanner < PathPlannerInterface
             reached = distance <= obj.goalTolerance;
         end
         
-        function neighbors = getNeighbors(obj, node, environmentMap)
+        function neighbors = getNeighbors(obj, node, map)
             %GETNEIGHBORS 获取邻居节点
             % 输入:
             %   node - 当前节点
@@ -388,14 +390,14 @@ classdef AStarPlanner < PathPlannerInterface
             end
             
             neighbors = [];
-            stepSize = environmentMap.resolution;
+            stepSize = map.resolution;
             
             for i = 1:size(directions, 1)
                 dir = directions(i, :);
                 newPos = node.position + dir * stepSize;
                 
                 % 检查位置是否有效且自由
-                if environmentMap.isValidPosition(newPos) && environmentMap.isFree(newPos)
+                if map.isValidPosition(newPos) && map.isFree(newPos)
                     neighbor = obj.createNode(newPos, inf, 0);
                     neighbors = [neighbors, neighbor];
                 end
@@ -536,7 +538,7 @@ classdef AStarPlanner < PathPlannerInterface
             end
         end
         
-        function smoothedPath = smoothPathPoints(obj, path, environmentMap)
+        function smoothedPath = smoothPathPoints(obj, path, map)
             %SMOOTHPATHPOINTS 平滑路径点
             % 输入:
             %   path - 原始路径
@@ -552,13 +554,13 @@ classdef AStarPlanner < PathPlannerInterface
             smoothedPath = path;
             
             % 应用路径简化
-            smoothedPath = obj.simplifyPath(smoothedPath, environmentMap);
+            smoothedPath = obj.simplifyPath(smoothedPath, map);
             
             % 应用平滑滤波
             smoothedPath = PathPoint.smoothPath(smoothedPath, 0.3);
         end
         
-        function simplifiedPath = simplifyPath(obj, path, environmentMap)
+        function simplifiedPath = simplifyPath(obj, path, map)
             %SIMPLIFYPATH 简化路径
             % 输入:
             %   path - 原始路径
@@ -579,7 +581,7 @@ classdef AStarPlanner < PathPlannerInterface
                 
                 % 找到最远的可直达点
                 while j > i + 1
-                    if obj.isLineSegmentFree(path(i).position(1:2), path(j).position(1:2), environmentMap)
+                    if obj.isLineSegmentFree(path(i).position(1:2), path(j).position(1:2), map)
                         break;
                     end
                     j = j - 1;
@@ -595,7 +597,7 @@ classdef AStarPlanner < PathPlannerInterface
             end
         end
         
-        function isFree = isLineSegmentFree(obj, start, goal, environmentMap)
+        function isFree = isLineSegmentFree(obj, start, goal, map)
             %ISLINESEGMENTFREE 检查线段是否自由
             % 输入:
             %   start - 起始点
@@ -605,10 +607,10 @@ classdef AStarPlanner < PathPlannerInterface
             %   isFree - 是否自由
             
             distance = norm(goal - start);
-            numSteps = ceil(distance / environmentMap.resolution);
+            numSteps = ceil(distance / map.resolution);
             
             if numSteps <= 1
-                isFree = environmentMap.isFree(goal);
+                isFree = map.isFree(goal);
                 return;
             end
             
@@ -616,7 +618,7 @@ classdef AStarPlanner < PathPlannerInterface
                 t = i / numSteps;
                 point = (1-t) * start + t * goal;
                 
-                if ~environmentMap.isFree(point)
+                if ~map.isFree(point)
                     isFree = false;
                     return;
                 end

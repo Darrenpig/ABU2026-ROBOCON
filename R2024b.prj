@@ -1,2 +1,64 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<MATLABProject xmlns="http://www.mathworks.com/MATLABProjectFile"/>
+<MATLABProject xmlns="http://www.mathworks.com/MATLABProjectFile" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mathworks.com/MATLABProjectFile http://www.mathworks.com/MATLABProjectFile.xsd">
+  <configuration>
+    <currentFolder>
+      <File>.</File>
+    </currentFolder>
+    <name>ABU2026 Robot Path Planning System</name>
+    <description>ABU Robocon 2026机器人路径规划系统 - 支持单遥控+单自动协同模式的多机器人路径规划与控制系统</description>
+    <rootpath>${PROJECT_ROOT}</rootpath>
+    <projectPath enable="true">
+      <File>src</File>
+      <File>src/core</File>
+      <File>src/algorithms</File>
+      <File>src/algorithms/global_planning</File>
+      <File>src/algorithms/local_planning</File>
+      <File>src/algorithms/fuzzy_control</File>
+      <File>src/controllers</File>
+      <File>src/gui</File>
+      <File>src/interfaces</File>
+      <File>src/perception</File>
+      <File>src/utils</File>
+      <File>config</File>
+      <File>tests</File>
+      <File>examples</File>
+      <File>docs</File>
+    </projectPath>
+    <startupFolder>
+      <File>.</File>
+    </startupFolder>
+    <startupFile>
+      <File>main.m</File>
+    </startupFile>
+    <shutdownFile>
+      <File></File>
+    </shutdownFile>
+    <requiredMATLABProducts>
+      <product>
+        <name>MATLAB</name>
+        <id>ML</id>
+        <version earliest="9.14"/>
+      </product>
+      <product>
+        <name>Robotics System Toolbox</name>
+        <id>RO</id>
+        <version earliest="4.4"/>
+      </product>
+      <product>
+        <name>Navigation Toolbox</name>
+        <id>NV</id>
+        <version earliest="2.2"/>
+      </product>
+      <product>
+        <name>Control System Toolbox</name>
+        <id>CT</id>
+        <version earliest="10.12"/>
+      </product>
+      <product>
+        <name>Fuzzy Logic Toolbox</name>
+        <id>FL</id>
+        <version earliest="2.11"/>
+      </product>
+    </requiredMATLABProducts>
+  </configuration>
+</MATLABProject>

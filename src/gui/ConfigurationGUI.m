@@ -19,6 +19,13 @@ classdef ConfigurationGUI < handle
         globalPlannerPanel      % 全局规划器面板
         localPlannerPanel       % 局部规划器面板
         coordinationPanel       % 协调策略面板
+        globalPlannerPopup      % 全局规划器选择下拉框
+        planningFrequencyEdit   % 规划频率编辑框
+        maxPlanningTimeEdit     % 最大规划时间编辑框
+        localPlannerPopup       % 局部规划器选择下拉框
+        goalToleranceEdit       % 目标容差编辑框
+        pathSmoothingCheckbox   % 路径平滑复选框
+        coordinationStrategyPopup % 协调策略选择下拉框
         
         % 机器人配置组件
         robotListBox            % 机器人列表

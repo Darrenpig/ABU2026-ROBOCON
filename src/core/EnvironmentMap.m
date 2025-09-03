@@ -31,23 +31,49 @@ classdef EnvironmentMap < handle
     end
     
     methods
-        function obj = EnvironmentMap(mapSize, resolution, varargin)
+        function obj = EnvironmentMap(varargin)
             %ENVIRONMENTMAP 构造函数
+            % 支持两种调用方式:
+            %   EnvironmentMap(mapSize, resolution, ...)
+            %   EnvironmentMap(width, height, resolution, ...)
             % 输入:
-            %   mapSize - 地图尺寸 [width, height] (米)
+            %   mapSize - 地图尺寸 [width, height] (米) 或
+            %   width - 地图宽度 (米)
+            %   height - 地图高度 (米)
             %   resolution - 分辨率 (米/像素)
-            %   varargin - 可选参数对
+            %   可选参数对:
             %     'origin' - 地图原点
             %     'safetyMargin' - 安全边距
             
+            % 判断调用方式并解析参数
+            if nargin >= 2 && length(varargin{1}) == 2
+                % 方式1: EnvironmentMap([width, height], resolution, ...)
+                mapSize = varargin{1};
+                resolution = varargin{2};
+                extraArgs = varargin(3:end);
+            elseif nargin >= 3 && isscalar(varargin{1}) && isscalar(varargin{2})
+                % 方式2: EnvironmentMap(width, height, resolution, ...)
+                mapSize = [varargin{1}, varargin{2}];
+                resolution = varargin{3};
+                extraArgs = varargin(4:end);
+            else
+                error('Invalid arguments. Use EnvironmentMap([width, height], resolution) or EnvironmentMap(width, height, resolution)');
+            end
+            
             % 解析输入参数
             p = inputParser;
-            addRequired(p, 'mapSize', @(x) isnumeric(x) && length(x) == 2);
-            addRequired(p, 'resolution', @(x) isnumeric(x) && x > 0);
             addParameter(p, 'origin', [0, 0], @(x) isnumeric(x) && length(x) == 2);
             addParameter(p, 'safetyMargin', obj.SAFETY_MARGIN, @isnumeric);
             
-            parse(p, mapSize, resolution, varargin{:});
+            parse(p, extraArgs{:});
+            
+            % 验证参数
+            if ~isnumeric(mapSize) || length(mapSize) ~= 2
+                error('mapSize must be a numeric array [width, height]');
+            end
+            if ~isnumeric(resolution) || resolution <= 0
+                error('resolution must be a positive number');
+            end
             
             % 检查分辨率
             if resolution < obj.MIN_RESOLUTION
@@ -61,7 +87,7 @@ classdef EnvironmentMap < handle
             obj.resolution = resolution;
             obj.origin = p.Results.origin;
             obj.safetyMargin = p.Results.safetyMargin;
-            obj.timestamp = now;
+            obj.timestamp = datetime('now');
             
             % 计算栅格尺寸
             gridRows = ceil(mapSize(2) / resolution);
@@ -77,8 +103,8 @@ classdef EnvironmentMap < handle
             
             % 初始化元数据
             obj.metadata = struct(...
-                'createdTime', now, ...
-                'lastUpdateTime', now, ...
+                'createdTime', datetime('now'), ...
+                'lastUpdateTime', datetime('now'), ...
                 'updateCount', 0, ...
                 'sensorSources', {{}}, ...
                 'coordinateSystem', 'world', ...
@@ -176,8 +202,8 @@ classdef EnvironmentMap < handle
                 end
             end
             
-            obj.timestamp = now;
-            obj.metadata.lastUpdateTime = now;
+            obj.timestamp = datetime('now');
+            obj.metadata.lastUpdateTime = datetime('now');
             obj.metadata.updateCount = obj.metadata.updateCount + 1;
         end
         
@@ -200,7 +226,7 @@ classdef EnvironmentMap < handle
                 end
             end
             
-            obj.timestamp = now;
+            obj.timestamp = datetime('now');
         end
         
         function addStaticObstacle(obj, obstacle)
@@ -212,7 +238,7 @@ classdef EnvironmentMap < handle
             %     .parameters - 参数 (尺寸等)
             
             obstacle.id = length(obj.staticObstacles) + 1;
-            obstacle.timestamp = now;
+            obstacle.timestamp = datetime('now');
             obj.staticObstacles{end+1} = obstacle;
             
             % 更新占用栅格
@@ -230,7 +256,7 @@ classdef EnvironmentMap < handle
             %     .confidence - 置信度 (0-1)
             
             dynObject.id = length(obj.dynamicObjects) + 1;
-            dynObject.timestamp = now;
+            dynObject.timestamp = datetime('now');
             obj.dynamicObjects{end+1} = dynObject;
             
             % 更新占用栅格和不确定性
@@ -252,7 +278,7 @@ classdef EnvironmentMap < handle
                 
                 % 更新对象状态
                 newState.id = objectId;
-                newState.timestamp = now;
+                newState.timestamp = datetime('now');
                 obj.dynamicObjects{objectId} = newState;
                 
                 % 应用新状态的栅格影响
@@ -498,7 +524,7 @@ classdef EnvironmentMap < handle
             obj.uncertaintyGrid(:) = 0;
             obj.dynamicObjects = {};
             obj.staticObstacles = {};
-            obj.timestamp = now;
+            obj.timestamp = datetime('now');
         end
         
         function inflateObstacles(obj, inflationRadius)
@@ -517,7 +543,7 @@ classdef EnvironmentMap < handle
             
             % 应用膨胀
             obj.occupancyGrid = imdilate(obj.occupancyGrid, kernel);
-            obj.timestamp = now;
+            obj.timestamp = datetime('now');
         end
         
         function smoothMap(obj, smoothingKernel)
@@ -531,7 +557,7 @@ classdef EnvironmentMap < handle
             
             obj.occupancyGrid = imfilter(obj.occupancyGrid, smoothingKernel, 'same');
             obj.uncertaintyGrid = imfilter(obj.uncertaintyGrid, smoothingKernel, 'same');
-            obj.timestamp = now;
+            obj.timestamp = datetime('now');
         end
         
         % 依赖属性的get方法
@@ -647,12 +673,74 @@ classdef EnvironmentMap < handle
                          obj.uncertainCells, obj.uncertainCells/obj.totalCells*100);
         end
         
+        function addBoundaryObstacles(obj)
+            %ADDBOUNDARYOBSTACLES 添加边界障碍物
+            % 在地图四周添加边界障碍物
+            
+            % 添加四个边界
+            % 上边界
+            obstacle = struct();
+            obstacle.type = 'rectangle';
+            obstacle.position = [obj.mapSize(1)/2, obj.mapSize(2)-0.05];
+            obstacle.parameters = struct('width', obj.mapSize(1), 'height', 0.1);
+            obj.addStaticObstacle(obstacle);
+            
+            % 下边界  
+            obstacle = struct();
+            obstacle.type = 'rectangle';
+            obstacle.position = [obj.mapSize(1)/2, 0.05];
+            obstacle.parameters = struct('width', obj.mapSize(1), 'height', 0.1);
+            obj.addStaticObstacle(obstacle);
+            
+            % 左边界
+            obstacle = struct();
+            obstacle.type = 'rectangle';
+            obstacle.position = [0.05, obj.mapSize(2)/2];
+            obstacle.parameters = struct('width', 0.1, 'height', obj.mapSize(2));
+            obj.addStaticObstacle(obstacle);
+            
+            % 右边界
+            obstacle = struct();
+            obstacle.type = 'rectangle';
+            obstacle.position = [obj.mapSize(1)-0.05, obj.mapSize(2)/2];
+            obstacle.parameters = struct('width', 0.1, 'height', obj.mapSize(2));
+            obj.addStaticObstacle(obstacle);
+        end
+        
+        function addObstacle(obj, bottomLeft, topRight)
+            %ADDOBSTACLE 添加矩形障碍物
+            % 输入:
+            %   bottomLeft - 左下角坐标 [x, y]
+            %   topRight - 右上角坐标 [x, y]
+            
+            % 验证输入参数
+            if ~(isnumeric(bottomLeft) && length(bottomLeft) == 2)
+                error('bottomLeft must be a numeric array of length 2');
+            end
+            if ~(isnumeric(topRight) && length(topRight) == 2)
+                error('topRight must be a numeric array of length 2');
+            end
+            
+            % 确保bottomLeft确实在左下，topRight在右上
+            minX = min(bottomLeft(1), topRight(1));
+            maxX = max(bottomLeft(1), topRight(1));
+            minY = min(bottomLeft(2), topRight(2));
+            maxY = max(bottomLeft(2), topRight(2));
+            
+            % 创建障碍物结构体并调用addStaticObstacle方法
+            obstacle = struct();
+            obstacle.type = 'rectangle';
+            obstacle.position = [(minX + maxX)/2, (minY + maxY)/2];
+            obstacle.parameters = struct('width', maxX - minX, 'height', maxY - minY);
+            obj.addStaticObstacle(obstacle);
+        end
+        
         function disp(obj)
             %DISP 显示地图信息
             fprintf('%s\n', obj.toString());
             fprintf('Static Obstacles: %d\n', length(obj.staticObstacles));
             fprintf('Dynamic Objects: %d\n', length(obj.dynamicObjects));
-            fprintf('Last Update: %s\n', datestr(obj.timestamp));
+            fprintf('Last Update: %s\n', char(obj.timestamp));
         end
     end
 end

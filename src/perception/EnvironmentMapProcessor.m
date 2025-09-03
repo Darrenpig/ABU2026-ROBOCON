@@ -363,7 +363,7 @@ classdef EnvironmentMapProcessor < handle
                 saveStruct = struct();
                 saveStruct.mapData = mapData;
                 saveStruct.mapConfig = obj.mapConfig;
-                saveStruct.timestamp = now;
+                saveStruct.timestamp = datetime('now');
                 saveStruct.mapType = mapType;
                 saveStruct.features = obj.mapFeatures;
                 

@@ -3,15 +3,16 @@ function main()
 % 功能：系统初始化、多机器人协调控制、GUI界面管理
 % 作者：ABU2026开发团队
 % 版本：v1.0
-% 日期：2024年
+% 日期：2025年
 
 %% ========================================================================
 %% 1. 系统初始化和配置加载
 %% ========================================================================
 
 fprintf('\n=== ABU2026机器人路径规划系统启动 ===\n');
+fprintf('\n=== NEC ===\n');
 fprintf('系统版本：v1.0\n');
-fprintf('启动时间：%s\n\n', datestr(now));
+fprintf('启动时间：%s\n\n', char(datetime('now')));
 
 try
     % 添加项目路径到MATLAB搜索路径
@@ -42,7 +43,7 @@ try
     fprintf('正在初始化环境地图...\n');
     
     % 创建环境地图实例
-    environmentMap = EnvironmentMap(config.map.width, config.map.height, config.map.resolution);
+    environmentMap = EnvironmentMap([config.map.width, config.map.height], config.map.resolution);
     
     % 加载预设地图或创建默认地图
     if isfield(config, 'map_file') && exist(config.map_file, 'file')
@@ -78,19 +79,36 @@ try
     robots = cell(config.robot.count, 1);
     for i = 1:config.robot.count
         % 初始化机器人状态
-        robots{i} = RobotState();
-        robots{i}.id = i;
-        robots{i}.position = config.robot.initial_positions(i, :);
-        robots{i}.orientation = config.robot.initial_orientations(i);
-        robots{i}.velocity = [0, 0];
-        robots{i}.status = 'idle';
+        robots{i} = RobotState(sprintf('robot_%d', i));
         
-        fprintf('机器人 %d 初始化完成，位置：[%.2f, %.2f]\n', i, robots{i}.position);
+        % 初始化用户数据字段用于存储路径信息
+        robots{i}.userData = struct();
+        robots{i}.userData.globalPath = [];
+        robots{i}.userData.localPath = [];
+        
+        % 设置初始位置 (转换为3D坐标 [x, y, theta])
+        initialPos = [config.robot.initial_positions(i, :), config.robot.initial_orientations(i)];
+        robots{i}.updatePosition(initialPos);
+        
+        % 设置初始速度
+        robots{i}.updateVelocity([0, 0, 0]);
+        
+        % 设置状态
+        robots{i}.setStatus('idle');
+        
+        pos = robots{i}.position;
+        fprintf('机器人 %d 初始化完成，位置：[%.2f, %.2f, %.2f]\n', i, pos(1), pos(2), pos(3));
     end
     
     % 初始化多机器人协调器
     fprintf('正在创建多机器人协调器...\n');
-    coordinator = MultiRobotCoordinator(robots, environmentMap);
+    coordinator = MultiRobotCoordinator();
+    
+    % 注册机器人到协调器
+    for i = 1:config.robot.count
+        robotId = sprintf('robot_%d', i);
+        coordinator.registerRobot(robotId, robots{i});
+    end
     
     % 初始化路径规划器
     fprintf('正在初始化路径规划器...\n');
@@ -99,7 +117,7 @@ try
     
     % 初始化任务管理器
     fprintf('正在初始化任务管理器...\n');
-    taskManager = TaskManager(robots, coordinator);
+    taskManager = TaskManager();
     
     fprintf('多机器人系统初始化完成！\n\n');
     
@@ -117,24 +135,21 @@ try
     fprintf('正在启动GUI界面...\n');
     
     % 创建主GUI界面
-    mainGUI = MainGUI();
-    mainGUI.initialize(config);
+    mainGUI = MainControlGUI([], config);
+    mainGUI.show();
     
     % 创建遥控界面
-    remoteControl = RemoteControlInterface();
-    remoteControl.initialize(robots, coordinator);
+    remoteControl = RemoteControlInterface(config);
     
     % 创建监控显示界面
-    monitorDisplay = MonitorDisplayGUI();
-    monitorDisplay.initialize(robots, environmentMap);
+    monitorDisplay = MonitorDisplayGUI(config);
     
     % 创建配置界面
-    configGUI = ConfigurationGUI();
-    configGUI.initialize(config);
+    configGUI = ConfigurationGUI(config);
     
     % 创建系统状态监控器
     statusMonitor = SystemStatusMonitor();
-    statusMonitor.startMonitoring();
+    statusMonitor.start();
     
     % 设置GUI回调函数
     setupGUICallbacks(mainGUI, remoteControl, monitorDisplay, configGUI, ...
@@ -202,20 +217,22 @@ while systemRunning
             % 检查是否需要重新规划路径
             if needsReplanning(robot, environmentMap)
                 % 全局路径规划
-                if ~isempty(robot.target)
+                target = [10.0, 4.0]; % 使用固定目标点进行测试
+                if ~isempty(target)
                     globalPath = planGlobalPath(robot, environmentMap, globalPlanners, config);
-                    robot.globalPath = globalPath;
+                    % 将路径存储在机器人的用户数据中
+                    robot.userData.globalPath = globalPath;
                 end
                 
                 % 局部路径规划
-                if ~isempty(robot.globalPath)
+                if isfield(robot.userData, 'globalPath') && ~isempty(robot.userData.globalPath)
                     localPath = planLocalPath(robot, environmentMap, localPlanners, config);
-                    robot.localPath = localPath;
+                    robot.userData.localPath = localPath;
                 end
             end
             
             % 执行路径跟踪
-            if ~isempty(robot.localPath)
+            if isfield(robot.userData, 'localPath') && ~isempty(robot.userData.localPath)
                 executePathTracking(robot, deltaTime, config);
             end
         end
@@ -260,8 +277,8 @@ try
     % 停止所有机器人
     fprintf('正在停止所有机器人...\n');
     for i = 1:length(robots)
-        robots{i}.velocity = [0, 0];
-        robots{i}.status = 'stopped';
+        robots{i}.updateVelocity([0, 0, 0]);
+        robots{i}.setStatus('stopped');
     end
     
     % 停止系统监控
@@ -331,46 +348,73 @@ end
 
 function validateSystemDependencies()
 % 验证系统依赖项
-    requiredToolboxes = {'Robotics System Toolbox', 'Navigation Toolbox'};
+    % 工具箱许可证名称映射
+    toolboxInfo = {
+        'Robotics_System_Toolbox', 'Robotics System Toolbox';
+        'Navigation_Toolbox', 'Navigation Toolbox'
+    };
     
-    for i = 1:length(requiredToolboxes)
-        if ~license('test', requiredToolboxes{i})
-            warning('缺少工具箱：%s', requiredToolboxes{i});
+    for i = 1:size(toolboxInfo, 1)
+        licenseKey = toolboxInfo{i, 1};
+        displayName = toolboxInfo{i, 2};
+        
+        % 检查许可证是否可用
+        if ~license('test', licenseKey)
+            warning('缺少工具箱：%s', displayName);
+        else
+            % 进一步检查工具箱是否实际安装
+            try
+                % 尝试调用工具箱的基本函数来验证安装
+                if strcmp(licenseKey, 'Robotics_System_Toolbox')
+                    % 检查是否有robotics工具箱的基本函数
+                    if ~exist('robotics.RigidBodyTree', 'class')
+                        warning('Robotics System Toolbox 许可证可用但工具箱未正确安装');
+                    end
+                elseif strcmp(licenseKey, 'Navigation_Toolbox')
+                    % 检查是否有navigation工具箱的基本函数
+                    if ~exist('nav.StateSpace', 'class')
+                        warning('Navigation Toolbox 许可证可用但工具箱未正确安装');
+                    end
+                end
+            catch
+                % 如果检查失败，给出提示但不中断程序
+                warning('%s 可能未正确安装或版本不兼容', displayName);
+            end
         end
     end
 end
 
-function createDefaultCompetitionMap(environmentMap, config)
+function createDefaultCompetitionMap(environmentMap, ~)
 % 创建默认的ABU竞赛环境地图
     % 添加边界障碍物
     environmentMap.addBoundaryObstacles();
     
     % 添加竞赛场地特定障碍物
-    % 中央分隔区域
-    environmentMap.addObstacle([5.5, 3.5], [1.0, 1.0]);
+    % 中央分隔区域 (位置[5.5, 3.5], 大小[1.0, 1.0])
+    environmentMap.addObstacle([5.0, 3.0], [6.0, 4.0]);
     
-    % 起始区域障碍物
-    environmentMap.addObstacle([2.0, 1.5], [0.5, 0.5]);
-    environmentMap.addObstacle([2.0, 6.5], [0.5, 0.5]);
+    % 起始区域障碍物 (位置[2.0, 1.5], 大小[0.5, 0.5])
+    environmentMap.addObstacle([1.75, 1.25], [2.25, 1.75]);
+    environmentMap.addObstacle([1.75, 6.25], [2.25, 6.75]);
     
-    % 目标区域
-    environmentMap.addObstacle([10.0, 4.0], [0.8, 0.8]);
+    % 目标区域 (位置[10.0, 4.0], 大小[0.8, 0.8])
+    environmentMap.addObstacle([9.6, 3.6], [10.4, 4.4]);
 end
 
 function globalPlanners = initializeGlobalPlanners(environmentMap, config)
 % 初始化全局路径规划器
     globalPlanners = struct();
-    globalPlanners.astar = AStarPlanner(environmentMap);
-    globalPlanners.rrt = RRTStarPlanner(environmentMap);
-    globalPlanners.dijkstra = DijkstraPlanner(environmentMap);
+    globalPlanners.astar = AStarPlanner();
+    globalPlanners.rrt = RRTStarPlanner();
+    globalPlanners.dijkstra = DijkstraPlanner();
 end
 
 function localPlanners = initializeLocalPlanners(environmentMap, config)
 % 初始化局部路径规划器
     localPlanners = struct();
-    localPlanners.dwa = DWAPlanner(environmentMap);
-    localPlanners.teb = TEBPlanner(environmentMap);
-    localPlanners.vfh = VFHPlanner(environmentMap);
+    localPlanners.dwa = DWAPlanner();
+    localPlanners.teb = TEBPlanner();
+    localPlanners.vfh = VFHPlanner();
 end
 
 function setupGUICallbacks(mainGUI, remoteControl, monitorDisplay, configGUI, ...
@@ -385,7 +429,7 @@ function exitCondition = checkSystemExitCondition(mainGUI)
     exitCondition = false;
     
     % 检查GUI关闭信号
-    if ~isvalid(mainGUI) || ~mainGUI.isRunning
+    if ~isvalid(mainGUI) || ~mainGUI.getIsRunning()
         exitCondition = true;
     end
     
@@ -427,17 +471,28 @@ function needsReplan = needsReplanning(robot, environmentMap)
 % 判断是否需要重新规划路径
     needsReplan = false;
     
-    % 检查是否有新目标
-    if ~isempty(robot.target) && isempty(robot.globalPath)
+    % 检查是否有全局路径
+    if ~isfield(robot, 'userData') || ~isfield(robot.userData, 'globalPath') || isempty(robot.userData.globalPath)
         needsReplan = true;
         return;
     end
     
-    % 检查路径是否被阻挡
-    if ~isempty(robot.globalPath)
-        if environmentMap.isPathBlocked(robot.globalPath)
-            needsReplan = true;
-        end
+    % 检查是否偏离路径太远
+    currentPos = robot.position;
+    if length(currentPos) == 3
+        currentPos = currentPos(1:2); % 只取x,y坐标
+    end
+    
+    % 找到最近的路径点
+    globalPath = robot.userData.globalPath;
+    distances = zeros(size(globalPath, 1), 1);
+    for i = 1:size(globalPath, 1)
+        distances(i) = norm(currentPos - globalPath(i, 1:2));
+    end
+    
+    minDistance = min(distances);
+    if minDistance > 0.5 % 偏离路径超过0.5米
+        needsReplan = true;
     end
 end
 
@@ -445,11 +500,13 @@ function globalPath = planGlobalPath(robot, environmentMap, globalPlanners, conf
 % 执行全局路径规划
     try
         % 使用A*算法作为默认全局规划器
-        globalPath = globalPlanners.astar.planPath(robot.position, robot.target);
+        position = robot.position(1:2); % 只使用x,y坐标
+        target = [10.0, 4.0]; % 使用固定目标点
+        globalPath = globalPlanners.astar.planPath(position, target);
         
         if isempty(globalPath)
             % 如果A*失败，尝试RRT*
-            globalPath = globalPlanners.rrt.planPath(robot.position, robot.target);
+            globalPath = globalPlanners.rrt.planPath(position, target);
         end
         
     catch ME
@@ -462,7 +519,9 @@ function localPath = planLocalPath(robot, environmentMap, localPlanners, config)
 % 执行局部路径规划
     try
         % 使用DWA算法作为默认局部规划器
-        localPath = localPlanners.dwa.planPath(robot.position, robot.globalPath);
+        position = robot.position(1:2); % 只使用x,y坐标
+        globalPath = robot.userData.globalPath;
+        localPath = localPlanners.dwa.planPath(position, globalPath);
         
     catch ME
         fprintf('局部路径规划失败：%s\n', ME.message);
@@ -472,13 +531,16 @@ end
 
 function executePathTracking(robot, deltaTime, config)
 % 执行路径跟踪控制
-    if isempty(robot.localPath)
+    if ~isfield(robot.userData, 'localPath') || isempty(robot.userData.localPath)
         return;
     end
     
+    localPath = robot.userData.localPath;
+    
     % 简单的路径跟踪控制器
-    targetPoint = robot.localPath(1, :);
-    direction = targetPoint - robot.position;
+    targetPoint = localPath(1, :);
+    position = robot.position;
+    direction = targetPoint - position(1:2);  % 只使用x,y坐标
     distance = norm(direction);
     
     if distance > 0.1  % 距离阈值
@@ -486,12 +548,20 @@ function executePathTracking(robot, deltaTime, config)
         desiredVelocity = direction / distance * min(config.robot.max_velocity, distance);
         
         % 更新机器人状态
-        robot.velocity = desiredVelocity;
-        robot.position = robot.position + robot.velocity * deltaTime;
-        robot.orientation = atan2(direction(2), direction(1));
+        newVelocity = [desiredVelocity, 0];  % 添加角速度分量
+        robot.updateVelocity(newVelocity);
+        
+        velocity = robot.velocity;
+        newPosition = position + [velocity(1:2), 0] * deltaTime;
+        robot.updatePosition(newPosition);
+        
+        % 更新朝向
+        newOrientation = atan2(direction(2), direction(1));
+        robot.position(3) = newOrientation;
     else
         % 到达当前目标点，移除该点
-        robot.localPath(1, :) = [];
+        localPath(1, :) = [];
+        robot.userData.localPath = localPath;
     end
 end
 
@@ -501,7 +571,8 @@ function logSystemStatus(robots, coordinator, currentTime, loopCounter)
     
     for i = 1:length(robots)
         robot = robots{i};
-        fprintf('机器人%d:[%.2f,%.2f] ', i, robot.position);
+        pos = robot.position;
+        fprintf('机器人%d:[%.2f,%.2f] ', i, pos(1), pos(2));
     end
     
     fprintf('\n');
@@ -514,7 +585,7 @@ end
 
 function saveSystemData(robots, environmentMap, config, totalTime)
 % 保存系统数据
-    timestamp = datestr(now, 'yyyymmdd_HHMMSS');
+    timestamp = char(datetime('now'), 'yyyyMMdd_HHmmss');
     filename = sprintf('abu2026_data_%s.mat', timestamp);
     
     save(filename, 'robots', 'environmentMap', 'config', 'totalTime');
@@ -558,7 +629,7 @@ function laserData = simulateLaserData(robot, environmentMap)
     laserData = struct();
     laserData.ranges = rand(360, 1) * 10;  % 简化的模拟数据
     laserData.angles = (0:359) * pi / 180;
-    laserData.timestamp = now;
+    laserData.timestamp = datetime('now');
 end
 
 function imuData = simulateIMUData(robot)
@@ -566,6 +637,6 @@ function imuData = simulateIMUData(robot)
     imuData = struct();
     imuData.acceleration = [0, 0, 9.81] + randn(1, 3) * 0.1;
     imuData.angular_velocity = randn(1, 3) * 0.01;
-    imuData.orientation = [robot.orientation, 0, 0];
-    imuData.timestamp = now;
+    imuData.orientation = [robot.position(3), 0, 0];
+    imuData.timestamp = datetime('now');
 end

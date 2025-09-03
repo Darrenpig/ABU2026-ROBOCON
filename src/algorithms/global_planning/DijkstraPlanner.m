@@ -3,6 +3,11 @@ classdef DijkstraPlanner < PathPlannerInterface
     %   基于Dijkstra算法的全局路径规划器，适用于ABU2026比赛
     %   保证找到最优路径，适用于静态环境
     
+    properties (Constant)
+        AlgorithmName = 'Dijkstra'
+        AlgorithmType = 'Global'
+    end
+    
     properties
         maxIterations       % 最大迭代次数
         goalTolerance       % 目标容差 (米)
@@ -44,8 +49,6 @@ classdef DijkstraPlanner < PathPlannerInterface
             parse(p, varargin{:});
             
             % 设置属性
-            obj.AlgorithmName = 'Dijkstra';
-            obj.AlgorithmType = 'global';
             obj.maxIterations = p.Results.maxIterations;
             obj.goalTolerance = p.Results.goalTolerance;
             obj.allowDiagonal = p.Results.allowDiagonal;
@@ -59,16 +62,15 @@ classdef DijkstraPlanner < PathPlannerInterface
             obj.currentIteration = 0;
         end
         
-        function [path, info] = planPath(obj, startPos, goalPos, environmentMap, robotState)
+        function path = planPath(obj, start, goal, map, constraints)
             %PLANPATH 规划路径
             % 输入:
-            %   startPos - 起始位置 [x, y] 或 [x, y, theta]
-            %   goalPos - 目标位置 [x, y] 或 [x, y, theta]
-            %   environmentMap - 环境地图对象
-            %   robotState - 机器人状态对象 (可选)
+            %   start - 起始位置 [x, y] 或 [x, y, theta]
+            %   goal - 目标位置 [x, y] 或 [x, y, theta]
+            %   map - 环境地图对象
+            %   constraints - 约束条件 (可选)
             % 输出:
-            %   path - 路径点数组 (PathPoint对象)
-            %   info - 规划信息结构体
+            %   path - Path对象
             
             % 记录开始时间
             startTime = tic;
@@ -77,19 +79,17 @@ classdef DijkstraPlanner < PathPlannerInterface
             obj.resetPlanner();
             
             % 转换为2D位置
-            start2D = startPos(1:2);
-            goal2D = goalPos(1:2);
+            start2D = start(1:2);
+            goal2D = goal(1:2);
             
             % 检查起点和终点是否有效
-            if ~environmentMap.isFree(start2D)
-                path = [];
-                info = obj.createFailureInfo('Start position is occupied', toc(startTime));
+            if ~map.isFree(start2D)
+                path = Path([]);
                 return;
             end
             
-            if ~environmentMap.isFree(goal2D)
-                path = [];
-                info = obj.createFailureInfo('Goal position is occupied', toc(startTime));
+            if ~map.isFree(goal2D)
+                path = Path([]);
                 return;
             end
             

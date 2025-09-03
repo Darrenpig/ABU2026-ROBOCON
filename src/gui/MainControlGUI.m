@@ -3,6 +3,10 @@ classdef MainControlGUI < handle
     % 用于ABU2026机器人路径规划系统的用户控制界面
     % 支持遥控、监控和配置功能
     
+    properties (Access = public)
+        isRunning               % 运行状态标志
+    end
+    
     properties (Access = private)
         % GUI组件
         mainFigure              % 主窗口
@@ -88,6 +92,9 @@ classdef MainControlGUI < handle
             obj.setupCallbacks();
             obj.startUpdateTimer();
             
+            % 初始化GUI状态
+            obj.guiState.isRunning = true;
+            
             fprintf('MainControlGUI initialized successfully\n');
         end
         
@@ -108,10 +115,16 @@ classdef MainControlGUI < handle
         
         function close(obj)
             % 关闭GUI
+            obj.guiState.isRunning = false;
             obj.stopUpdateTimer();
             if ishandle(obj.mainFigure)
                 delete(obj.mainFigure);
             end
+        end
+        
+        function running = getIsRunning(obj)
+            % 获取运行状态
+            running = obj.guiState.isRunning;
         end
         
         function updateRobotStatus(obj, robotId, status)

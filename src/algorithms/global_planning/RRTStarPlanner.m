@@ -3,6 +3,11 @@ classdef RRTStarPlanner < PathPlannerInterface
     %   基于RRT*算法的全局路径规划器，适用于ABU2026比赛
     %   支持动态重连接和路径优化
     
+    properties (Constant)
+        AlgorithmName = 'RRT*'
+        AlgorithmType = 'Global'
+    end
+    
     properties
         maxIterations       % 最大迭代次数
         stepSize           % 步长 (米)
@@ -52,8 +57,6 @@ classdef RRTStarPlanner < PathPlannerInterface
             parse(p, varargin{:});
             
             % 设置属性
-            obj.AlgorithmName = 'RRT*';
-            obj.AlgorithmType = 'global';
             obj.maxIterations = p.Results.maxIterations;
             obj.stepSize = p.Results.stepSize;
             obj.goalBias = p.Results.goalBias;
@@ -70,16 +73,15 @@ classdef RRTStarPlanner < PathPlannerInterface
             obj.currentIteration = 0;
         end
         
-        function [path, info] = planPath(obj, startPos, goalPos, environmentMap, robotState)
+        function path = planPath(obj, start, goal, map, constraints)
             %PLANPATH 规划路径
             % 输入:
-            %   startPos - 起始位置 [x, y] 或 [x, y, theta]
-            %   goalPos - 目标位置 [x, y] 或 [x, y, theta]
-            %   environmentMap - 环境地图对象
-            %   robotState - 机器人状态对象 (可选)
+            %   start - 起始位置 [x, y] 或 [x, y, theta]
+            %   goal - 目标位置 [x, y] 或 [x, y, theta]
+            %   map - 环境地图对象
+            %   constraints - 约束条件 (可选)
             % 输出:
-            %   path - 路径点数组 (PathPoint对象)
-            %   info - 规划信息结构体
+            %   path - Path对象
             
             % 记录开始时间
             startTime = tic;
@@ -88,24 +90,22 @@ classdef RRTStarPlanner < PathPlannerInterface
             obj.resetPlanner();
             
             % 转换为2D位置
-            start2D = startPos(1:2);
-            goal2D = goalPos(1:2);
+            start2D = start(1:2);
+            goal2D = goal(1:2);
             
             % 检查起点和终点是否有效
-            if ~environmentMap.isFree(start2D)
-                path = [];
-                info = obj.createFailureInfo('Start position is occupied', toc(startTime));
+            if ~map.isFree(start2D)
+                path = Path([]);
                 return;
             end
             
-            if ~environmentMap.isFree(goal2D)
-                path = [];
-                info = obj.createFailureInfo('Goal position is occupied', toc(startTime));
+            if ~map.isFree(goal2D)
+                path = Path([]);
                 return;
             end
             
             % 设置采样边界
-            obj.setSamplingBounds(environmentMap, start2D, goal2D);
+            obj.setSamplingBounds(map, start2D, goal2D);
             
             % 创建根节点
             rootNode = obj.createNode(start2D, [], 0);
@@ -129,7 +129,7 @@ classdef RRTStarPlanner < PathPlannerInterface
                 newNode = obj.steer(nearestNode, randomPoint);
                 
                 % 检查路径是否无碰撞
-                if ~obj.isPathFree(nearestNode.position, newNode.position, environmentMap)
+                if ~obj.isPathFree(nearestNode.position, newNode.position, map)
                     continue;
                 end
                 
@@ -137,7 +137,7 @@ classdef RRTStarPlanner < PathPlannerInterface
                 nearNodes = obj.findNearNodes(newNode);
                 
                 % 选择最佳父节点
-                bestParent = obj.chooseBestParent(newNode, nearNodes, environmentMap);
+                bestParent = obj.chooseBestParent(newNode, nearNodes, map);
                 newNode.parent = bestParent;
                 newNode.cost = bestParent.cost + norm(newNode.position - bestParent.position);
                 
@@ -145,14 +145,14 @@ classdef RRTStarPlanner < PathPlannerInterface
                 obj.tree = [obj.tree, newNode];
                 
                 % 重连接附近节点
-                obj.rewire(newNode, nearNodes, environmentMap);
+                obj.rewire(newNode, nearNodes, map);
                 
                 % 检查是否到达目标
                 if norm(newNode.position - goal2D) <= obj.goalTolerance
                     goalNode = obj.createNode(goal2D, newNode, newNode.cost + norm(goal2D - newNode.position));
                     
                     % 检查到目标的路径是否自由
-                    if obj.isPathFree(newNode.position, goal2D, environmentMap)
+                    if obj.isPathFree(newNode.position, goal2D, map)
                         obj.tree = [obj.tree, goalNode];
                         
                         % 更新最佳路径
@@ -175,29 +175,27 @@ classdef RRTStarPlanner < PathPlannerInterface
             
             % 检查是否找到路径
             if isempty(obj.bestPath)
-                path = [];
-                info = obj.createFailureInfo('No path found', toc(startTime));
+                path = Path([]);
                 return;
             end
             
             % 转换为PathPoint对象
-            path = obj.nodesToPathPoints(obj.bestPath, startPos, goalPos);
+            pathPoints = obj.nodesToPathPoints(obj.bestPath, start, goal);
             
             % 路径后处理
-            if obj.smoothPath && length(path) > 2
-                path = obj.smoothPathPoints(path, environmentMap);
+            if obj.smoothPath && length(pathPoints) > 2
+                pathPoints = obj.smoothPathPoints(pathPoints, map);
             end
             
-            % 创建成功信息
-            info = obj.createSuccessInfo(path, toc(startTime));
+            % 创建Path对象
+            path = Path(pathPoints);
         end
         
-        function isValid = validatePath(obj, path, environmentMap, robotState)
+        function isValid = validatePath(obj, path, map)
             %VALIDATEPATH 验证路径有效性
             % 输入:
             %   path - 路径点数组
-            %   environmentMap - 环境地图
-            %   robotState - 机器人状态 (可选)
+            %   map - 环境地图
             % 输出:
             %   isValid - 路径是否有效
             
@@ -213,7 +211,7 @@ classdef RRTStarPlanner < PathPlannerInterface
                 point = path(i);
                 
                 % 检查位置是否自由
-                if ~environmentMap.isFree(point.position(1:2))
+                if ~map.isFree(point.position(1:2))
                     isValid = false;
                     obj.logMessage(sprintf('Path point %d is occupied', i), 'warning');
                     return;
@@ -226,7 +224,7 @@ classdef RRTStarPlanner < PathPlannerInterface
                 currPoint = path(i);
                 
                 % 检查线段是否与障碍物碰撞
-                if ~obj.isPathFree(prevPoint.position(1:2), currPoint.position(1:2), environmentMap)
+                if ~obj.isPathFree(prevPoint.position(1:2), currPoint.position(1:2), map)
                     isValid = false;
                     obj.logMessage(sprintf('Path segment %d-%d collides with obstacles', i-1, i), 'warning');
                     return;
@@ -234,12 +232,11 @@ classdef RRTStarPlanner < PathPlannerInterface
             end
         end
         
-        function cost = calculateCost(obj, path, environmentMap, robotState)
+        function cost = calculateCost(obj, path, criteria)
             %CALCULATECOST 计算路径代价
             % 输入:
             %   path - 路径点数组
-            %   environmentMap - 环境地图
-            %   robotState - 机器人状态 (可选)
+            %   criteria - 代价计算标准
             % 输出:
             %   cost - 路径总代价
             

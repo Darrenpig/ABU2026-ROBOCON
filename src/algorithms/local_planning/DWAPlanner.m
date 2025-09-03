@@ -3,6 +3,11 @@ classdef DWAPlanner < PathPlannerInterface
     %   基于DWA算法的局部路径规划器，适用于ABU2026比赛
     %   支持动态避障和实时路径调整
     
+    properties (Constant)
+        AlgorithmName = 'DWA'
+        AlgorithmType = 'Local'
+    end
+    
     properties
         % 机器人参数
         maxLinearVel        % 最大线速度 (m/s)
@@ -65,10 +70,6 @@ classdef DWAPlanner < PathPlannerInterface
             
             parse(p, varargin{:});
             
-            % 设置属性
-            obj.AlgorithmName = 'DWA';
-            obj.AlgorithmType = 'local';
-            
             % 机器人参数
             obj.maxLinearVel = p.Results.maxLinearVel;
             obj.maxAngularVel = p.Results.maxAngularVel;
@@ -101,16 +102,15 @@ classdef DWAPlanner < PathPlannerInterface
             obj.lastVelocity = [0, 0];
         end
         
-        function [path, info] = planPath(obj, startPos, goalPos, environmentMap, robotState)
+        function path = planPath(obj, start, goal, map, constraints)
             %PLANPATH 规划局部路径
             % 输入:
-            %   startPos - 起始位置 [x, y, theta]
-            %   goalPos - 目标位置 [x, y, theta] 或全局路径
-            %   environmentMap - 环境地图对象
-            %   robotState - 机器人状态对象
+            %   start - 起始位置 [x, y, theta]
+            %   goal - 目标位置 [x, y, theta] 或全局路径
+            %   map - 环境地图对象
+            %   constraints - 约束条件
             % 输出:
-            %   path - 路径点数组 (PathPoint对象)
-            %   info - 规划信息结构体
+            %   path - Path对象
             
             % 记录开始时间
             startTime = tic;
