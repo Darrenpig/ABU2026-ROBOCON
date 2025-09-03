@@ -41,7 +41,7 @@ ABU2026是一个专为ABU Robocon 2026竞赛设计的智能机器人路径规划
 
 ```bash
 # 克隆项目到本地
-git clone https://github.com/your-repo/ABU2026.git
+git clone https://github.com/DarrenPig/ABU2026-ROBOCON.git
 cd ABU2026
 ```
 
@@ -220,9 +220,9 @@ main();
 
 ## 联系方式
 
-- 项目维护者: [Your Name]
-- 邮箱: your.email@example.com
-- 项目主页: https://github.com/your-repo/ABU2026
+- 项目维护者: DarrenPig
+- 邮箱: 22230635@czu.cn
+- 项目主页: https://github.com/DarrenPig/ABU2026-ROBOCON
 
 ## 致谢
 
